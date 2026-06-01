@@ -1,0 +1,13 @@
+venv/
+__pycache__/
+*.pyc
+chroma_db/
+.env
+*.pdf
+.DS_Store
+test_extraction.py
+test_chunking.py
+test_embeddings.py
+test_chromadb.py
+test_gemini.py
+check_models.py
