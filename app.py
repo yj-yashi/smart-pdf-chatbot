@@ -29,6 +29,7 @@ if "pdf_name" not in st.session_state:
 if "pdf_stats" not in st.session_state:
     st.session_state.pdf_stats = {}
 if "questions_asked" not in st.session_state:
+    st.session_state.questions_asked = 0
 
 # ── Sidebar ───────────────────────────────────────────────
 with st.sidebar:
