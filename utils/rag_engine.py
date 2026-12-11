@@ -1,16 +1,14 @@
 import chromadb
 from chromadb.utils import embedding_functions
-from google import genai
 
 CHROMA_DIR = "./chroma_db"
 COLLECTION_NAME = "pdf_chunks"
 
 
 class RAGEngine:
-    def __init__(self, api_key: str):
-        # New SDK
-        self.client = genai.Client(api_key=api_key)
-        self.model = "gemini-3.5-flash-lite"
+    def __init__(self, backend):
+        # backend: any object with .generate(prompt) -> str (see utils/llm.py)
+        self.backend = backend
 
         # Same embedding function used during indexing
         self.ef = embedding_functions.SentenceTransformerEmbeddingFunction(
@@ -69,13 +67,10 @@ QUESTION:
 
 ANSWER:"""
 
-        # Step 3: Call Gemini
-        response = self.client.models.generate_content(
-            model=self.model,
-            contents=prompt
-        )
+        # Step 3: Generate the answer with the chosen backend
+        answer = self.backend.generate(prompt)
 
         return {
-            "answer":  response.text.strip(),
+            "answer":  answer,
             "sources": sources
         }

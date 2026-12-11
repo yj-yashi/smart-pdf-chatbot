@@ -2,6 +2,20 @@ import streamlit as st
 import os
 from utils.pdf_processor import process_pdf
 from utils.rag_engine import RAGEngine
+from utils.llm import GatewayBackend, GeminiBackend, LLMError
+
+DEFAULT_GATEWAY_URL = "https://llm-gateway-ot13.onrender.com"
+GATEWAY_QUESTION_CAP = 10  # per browser session, to protect the shared free quota
+
+
+def _secret(name, default=None):
+    """Read a Streamlit secret or environment variable, tolerating a missing secrets file."""
+    try:
+        if name in st.secrets:
+            return st.secrets[name]
+    except Exception:
+        pass
+    return os.environ.get(name, default)
 
 st.set_page_config(page_title="PDF Chatbot", page_icon="📄", layout="wide")
 
@@ -14,6 +28,7 @@ if "pdf_name" not in st.session_state:
     st.session_state.pdf_name = None
 if "pdf_stats" not in st.session_state:
     st.session_state.pdf_stats = {}
+if "questions_asked" not in st.session_state:
 
 # ── Sidebar ───────────────────────────────────────────────
 with st.sidebar:
@@ -21,10 +36,20 @@ with st.sidebar:
     st.caption("RAG · Embeddings · ChromaDB")
     st.divider()
 
-    st.markdown("**🔑 Gemini API Key**")
-    api_key = st.text_input("API Key", type="password", placeholder="AIza...", label_visibility="collapsed")
-    if api_key:
-        st.success("API Key set!")
+    st.markdown("**🤖 Answer with**")
+    mode = st.radio("Answer with", ["LLM Gateway (no key needed)", "My own Gemini key"],
+                    label_visibility="collapsed")
+    use_gateway = mode.startswith("LLM Gateway")
+    api_key = None
+    if use_gateway:
+        st.caption(f"Answers go through an LLM gateway with fallback and caching. "
+                   f"Limit: {GATEWAY_QUESTION_CAP} questions per session. "
+                   "The first request can take up to a minute while the gateway wakes up.")
+    else:
+        api_key = st.text_input("API Key", type="password", placeholder="AIza...",
+                                label_visibility="collapsed")
+        if api_key:
+            st.success("API Key set!")
 
     st.divider()
 
@@ -33,13 +58,16 @@ with st.sidebar:
 
     if uploaded_file:
         if st.button("⚡ Process PDF"):
-            if not api_key:
+            if not use_gateway and not api_key:
                 st.error("Please enter your Gemini API key first.")
             else:
                 with st.spinner("Extracting text, chunking, embedding..."):
                     try:
                         stats = process_pdf(uploaded_file)
-                        st.session_state.rag_engine = RAGEngine(api_key=api_key)
+                        backend = (GatewayBackend(_secret("GATEWAY_URL", DEFAULT_GATEWAY_URL),
+                                                  _secret("GATEWAY_API_KEY"))
+                                   if use_gateway else GeminiBackend(api_key))
+                        st.session_state.rag_engine = RAGEngine(backend)
                         st.session_state.pdf_name = uploaded_file.name
                         st.session_state.pdf_stats = stats
                         st.session_state.chat_history = []
@@ -92,7 +120,13 @@ else:
                         st.caption(src['text'][:300])
 
     # Chat input
-    if prompt := st.chat_input("Ask anything about the PDF..."):
+    over_cap = (isinstance(st.session_state.rag_engine.backend, GatewayBackend)
+                and st.session_state.questions_asked >= GATEWAY_QUESTION_CAP)
+    if over_cap:
+        st.warning(f"You have used the {GATEWAY_QUESTION_CAP} free questions for this session. "
+                   "Switch to 'My own Gemini key' in the sidebar to keep going.")
+    if prompt := st.chat_input("Ask anything about the PDF...", disabled=over_cap):
+        st.session_state.questions_asked += 1
         st.session_state.chat_history.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
             st.markdown(prompt)
@@ -118,6 +152,11 @@ else:
                         "sources": sources
                     })
 
+                except LLMError as e:
+                    err_msg = f"❌ {e}"
+                    st.error(err_msg)
+                    st.session_state.chat_history.append({
+                        "role": "assistant", "content": err_msg, "sources": []})
                 except Exception as e:
                     err_msg = f"❌ Error: {str(e)}"
                     st.error(err_msg)

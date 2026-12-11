@@ -19,7 +19,25 @@ ChromaDB → Persist vectors to disk
 ↓
 User Question → Embed → Cosine Similarity Search → Top-K chunks
 ↓
-Gemini 3.5 Flash-Lite → Answer grounded in retrieved context
+Answer backend (chosen in the sidebar) → Answer grounded in retrieved context
+
+---
+
+## 🔀 Answer backends
+
+Retrieval always runs locally. Only the last step, writing the answer, has two options (`utils/llm.py`):
+
+| Option | How it works |
+|---|---|
+| **LLM Gateway** (default on the live demo) | Sends the prompt to my [llm-gateway](https://github.com/yj-yashi/llm-gateway), an OpenAI-compatible proxy with fallback, caching and request logging. No key needed from the visitor, capped at 10 questions per session. |
+| **Your own Gemini key** | Calls Google directly with the key you paste in. Never stored. |
+
+Set `GATEWAY_URL` and `GATEWAY_API_KEY` as Streamlit secrets or environment variables to point at your own gateway.
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q          # tests for both backends and their error handling
+```
 
 ---
 
@@ -32,7 +50,7 @@ Gemini 3.5 Flash-Lite → Answer grounded in retrieved context
 | RAG Framework  | LangChain                     |
 | Vector DB      | ChromaDB (persistent, local)  |
 | Embeddings     | sentence-transformers (local) |
-| LLM            | Google Gemini 3.5 Flash-Lite       |
+| LLM            | Gemini (direct) or any model via the gateway |
 | PDF Parsing    | PyPDFLoader                   |
 
 ---
