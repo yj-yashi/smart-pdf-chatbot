@@ -2,10 +2,19 @@ import streamlit as st
 import os
 from utils.pdf_processor import process_pdf
 from utils.rag_engine import RAGEngine
-from utils.llm import GatewayBackend, GeminiBackend, LLMError
+from utils.llm import GatewayBackend, GeminiBackend
+from utils.errors import AppError
+from utils import store
 
 DEFAULT_GATEWAY_URL = "https://llm-gateway-ot13.onrender.com"
 GATEWAY_QUESTION_CAP = 10  # per browser session, to protect the shared free quota
+
+
+def make_backend(use_gateway, api_key):
+    """Built per question so the sidebar choice always applies to the next answer."""
+    if use_gateway:
+        return GatewayBackend(_secret("GATEWAY_URL", DEFAULT_GATEWAY_URL), _secret("GATEWAY_API_KEY"))
+    return GeminiBackend(api_key)
 
 
 def _secret(name, default=None):
@@ -22,6 +31,8 @@ st.set_page_config(page_title="PDF Chatbot", page_icon="📄", layout="wide")
 # ── Session State ─────────────────────────────────────────
 if "rag_engine" not in st.session_state:
     st.session_state.rag_engine = None
+if "collection_name" not in st.session_state:
+    st.session_state.collection_name = None
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 if "pdf_name" not in st.session_state:
@@ -59,22 +70,22 @@ with st.sidebar:
 
     if uploaded_file:
         if st.button("⚡ Process PDF"):
-            if not use_gateway and not api_key:
-                st.error("Please enter your Gemini API key first.")
-            else:
-                with st.spinner("Extracting text, chunking, embedding..."):
-                    try:
-                        stats = process_pdf(uploaded_file)
-                        backend = (GatewayBackend(_secret("GATEWAY_URL", DEFAULT_GATEWAY_URL),
-                                                  _secret("GATEWAY_API_KEY"))
-                                   if use_gateway else GeminiBackend(api_key))
-                        st.session_state.rag_engine = RAGEngine(backend)
-                        st.session_state.pdf_name = uploaded_file.name
-                        st.session_state.pdf_stats = stats
-                        st.session_state.chat_history = []
-                        st.success(f"✅ Ready! {stats['chunks']} chunks indexed.")
-                    except Exception as e:
-                        st.error(f"Error: {str(e)}")
+            with st.spinner("Extracting text, chunking, embedding..."):
+                try:
+                    # Each session owns one collection; replace it on re-upload.
+                    store.delete_collection(store.get_client(), st.session_state.collection_name)
+                    name = store.new_collection_name()
+                    stats = process_pdf(uploaded_file, name)
+                    st.session_state.collection_name = name
+                    st.session_state.rag_engine = RAGEngine(name)
+                    st.session_state.pdf_name = uploaded_file.name
+                    st.session_state.pdf_stats = stats
+                    st.session_state.chat_history = []
+                    st.success(f"✅ Ready! {stats['chunks']} chunks indexed.")
+                except AppError as e:
+                    st.error(str(e))
+                except Exception:
+                    st.error("Something went wrong while processing this PDF. Please try another file.")
 
     st.divider()
 
@@ -121,8 +132,7 @@ else:
                         st.caption(src['text'][:300])
 
     # Chat input
-    over_cap = (isinstance(st.session_state.rag_engine.backend, GatewayBackend)
-                and st.session_state.questions_asked >= GATEWAY_QUESTION_CAP)
+    over_cap = use_gateway and st.session_state.questions_asked >= GATEWAY_QUESTION_CAP
     if over_cap:
         st.warning(f"You have used the {GATEWAY_QUESTION_CAP} free questions for this session. "
                    "Switch to 'My own Gemini key' in the sidebar to keep going.")
@@ -135,7 +145,10 @@ else:
         with st.chat_message("assistant"):
             with st.spinner("Searching and generating answer..."):
                 try:
-                    result = st.session_state.rag_engine.query(prompt, top_k=top_k)
+                    if not use_gateway and not api_key:
+                        raise AppError("Enter your Gemini API key in the sidebar, or switch to the LLM Gateway.")
+                    result = st.session_state.rag_engine.query(
+                        prompt, make_backend(use_gateway, api_key), top_k=top_k)
                     answer = result["answer"]
                     sources = result["sources"]
 
@@ -153,7 +166,7 @@ else:
                         "sources": sources
                     })
 
-                except LLMError as e:
+                except AppError as e:
                     err_msg = f"❌ {e}"
                     st.error(err_msg)
                     st.session_state.chat_history.append({

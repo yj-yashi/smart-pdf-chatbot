@@ -7,6 +7,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      # The tests cover the answer backends only, so skip the heavy ML dependencies (the UI test stubs them).
-      - run: pip install requests pytest streamlit
+      # sentence-transformers is skipped: tests use a small stand-in embedder, so CI stays fast.
+      - run: pip install requests pytest streamlit chromadb langchain-community langchain-text-splitters pypdf reportlab
       - run: pytest -q

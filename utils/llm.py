@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import requests
 
+from utils.errors import AppError
 
-class LLMError(Exception):
+
+class LLMError(AppError):
     """A readable error that is safe to show to the user."""
 
 
@@ -25,9 +27,13 @@ class GeminiBackend:
     def generate(self, prompt: str) -> str:
         try:
             r = self.client.models.generate_content(model=self.model, contents=prompt)
-            return (r.text or "").strip()
+            text = (r.text or "").strip()
         except Exception as e:  # noqa: BLE001
             raise LLMError(f"Gemini request failed: {type(e).__name__}") from e
+        if not text:
+            raise LLMError("The model returned no answer (it may have blocked the request). "
+                           "Try rephrasing the question.")
+        return text
 
 
 class GatewayBackend:
@@ -59,6 +65,9 @@ class GatewayBackend:
         if r.status_code != 200:
             raise LLMError(f"The gateway returned an error (HTTP {r.status_code}).")
         try:
-            return r.json()["choices"][0]["message"]["content"].strip()
-        except (KeyError, IndexError, TypeError, ValueError) as e:
+            text = (r.json()["choices"][0]["message"]["content"] or "").strip()
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
             raise LLMError("The gateway sent a response in an unexpected format.") from e
+        if not text:
+            raise LLMError("The model returned no answer. Try rephrasing the question.")
+        return text

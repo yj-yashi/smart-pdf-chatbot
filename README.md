@@ -122,7 +122,11 @@ smart-pdf-chatbot/
 
 **Chunking** — `RecursiveCharacterTextSplitter` splits text at natural boundaries with overlap to prevent important sentences from being cut off.
 
-## Known limits
+## Limits and design notes
 
-- The vector store is one shared local folder that is rebuilt for each uploaded PDF, so two people using the same deployed instance at once would overwrite each other. Fine for a single-user demo; a per-session collection would fix it.
-- Visitors supply their own free Gemini key in the sidebar, and it is never stored.
+- **Per-session storage.** Each browser session gets its own ChromaDB collection, so visitors never see each other's documents. Collections are replaced on re-upload and swept after an hour.
+- **Upload limits.** 20 MB and 150 pages. Scanned PDFs with no text, corrupted files and password-protected files get a plain-English error.
+- **Untrusted PDF text.** Retrieved text is fenced in the prompt and the model is told never to follow instructions found inside it. This reduces prompt-injection risk but cannot remove it.
+- **No conversation memory yet.** Each question is answered on its own, so follow-ups like "what about page 3?" need the full question.
+- Visitors supply their own free Gemini key in the sidebar if they don't use the gateway, and it is never stored.
+- The app restarts on free hosting from time to time. If that happens mid-chat, it asks you to upload the PDF again.
