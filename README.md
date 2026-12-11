@@ -2,6 +2,8 @@
 
 > Ask questions about any PDF using AI. Built with LangChain, ChromaDB, and Gemini.
 
+**Live demo: [smart-pdf-chatbot-yj.streamlit.app](https://smart-pdf-chatbot-yj.streamlit.app)** (paste your own free Gemini key in the sidebar)
+
 ---
 
 ## 🏗️ Architecture
