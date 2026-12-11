@@ -17,7 +17,7 @@ ChromaDB → Persist vectors to disk
 ↓
 User Question → Embed → Cosine Similarity Search → Top-K chunks
 ↓
-Gemini 2.0 Flash → Answer grounded in retrieved context
+Gemini 3.5 Flash-Lite → Answer grounded in retrieved context
 
 ---
 
@@ -30,7 +30,7 @@ Gemini 2.0 Flash → Answer grounded in retrieved context
 | RAG Framework  | LangChain                     |
 | Vector DB      | ChromaDB (persistent, local)  |
 | Embeddings     | sentence-transformers (local) |
-| LLM            | Google Gemini 2.0 Flash       |
+| LLM            | Google Gemini 3.5 Flash-Lite       |
 | PDF Parsing    | PyPDFLoader                   |
 
 ---
@@ -101,3 +101,8 @@ smart-pdf-chatbot/
 **Vector Database** — ChromaDB stores embeddings on disk and uses HNSW index for fast cosine similarity search.
 
 **Chunking** — `RecursiveCharacterTextSplitter` splits text at natural boundaries with overlap to prevent important sentences from being cut off.
+
+## Known limits
+
+- The vector store is one shared local folder that is rebuilt for each uploaded PDF, so two people using the same deployed instance at once would overwrite each other. Fine for a single-user demo; a per-session collection would fix it.
+- Visitors supply their own free Gemini key in the sidebar, and it is never stored.

@@ -10,7 +10,7 @@ class RAGEngine:
     def __init__(self, api_key: str):
         # New SDK
         self.client = genai.Client(api_key=api_key)
-        self.model = "gemini-2.0-flash"
+        self.model = "gemini-3.5-flash-lite"
 
         # Same embedding function used during indexing
         self.ef = embedding_functions.SentenceTransformerEmbeddingFunction(
